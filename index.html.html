@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Chinese cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9efe9;--card:#fbfdfb;--ink:#17211c;--mute:#53635a;--red:#b8262b;--line:#b8262b55;--go:#1f6b4a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14201a;--card:#1d2c24;--ink:#eef5ef;--mute:#a9bcb0;--red:#ff7a75;--line:#ff7a7555;--go:#7fd1a8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Noto Serif TC",serif}
+main{max-width:460px;margin:auto;padding:16px}
+h1{font-size:1.25rem;margin:4px 0}
+p{margin:8px 0;color:var(--mute)}
+button,input,textarea,select{font:inherit;color:var(--ink);border:1px solid var(--mute);border-radius:6px;background:var(--card);padding:10px 14px}
+button{cursor:pointer}
+.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,textarea{width:100%;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.row>*{flex:1}
+.grid{position:relative;aspect-ratio:1;background:var(--card);border:2px solid var(--red);display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;overflow:auto;margin-top:12px}
+.grid:before,.grid:after{content:"";position:absolute;pointer-events:none}
+.grid:before{left:0;right:0;top:50%;border-top:1px dashed var(--line)}
+.grid:after{top:0;bottom:0;left:50%;border-left:1px dashed var(--line)}
+.big{position:relative;z-index:1;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.back{white-space:pre-wrap;background:var(--card);padding:14px;margin-top:10px;font-size:1.2rem;overflow-wrap:anywhere}
+li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
+li b{display:block;font-size:1.6rem}
+li.known b{color:var(--red)}
+ul{list-style:none;padding:0}
+#warn{color:var(--red)}
+</style>
+</head>
+<body>
+<main>
+<h1>My Chinese cards</h1>
+<div class="row"><select id="deck" aria-label="Choose a deck"></select></div>
+<p id="warn" hidden>This browser isn’t saving your cards. They will be lost when you close the page.</p>
+<div id="view"></div>
+</main>
+<script>
+const KEY="chineseCards",MAX=40,$=id=>document.getElementById(id);
+let data={decks:[[]],cur:0},queue=[],canSave=true;
+try{const s=localStorage.getItem(KEY);if(s)data=JSON.parse(s)}catch(e){canSave=false;$("warn").hidden=false}
+const deck=()=>data.decks[data.cur];
+function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$("warn").hidden=false}}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(text,fn,cls){const b=el("button",text,cls);b.type="button";b.onclick=e=>{if(e.detail<2)fn()};return b}
+function show(...nodes){$("view").replaceChildren(...nodes);
+  $("deck").replaceChildren(...data.decks.map((d,i)=>new Option(`Deck ${i+1} (${d.length}/${MAX})`,i)));
+  $("deck").value=data.cur}
+function row(...b){const r=el("div",null,"row");r.append(...b);return r}
+function newDeck(){data.decks.push([]);data.cur=data.decks.length-1;save();add()}
+$("deck").onchange=e=>{data.cur=+e.target.value;save();deck().length?home():add()};
+
+function home(){
+  const d=deck(),known=d.filter(c=>c.known).length;
+  const n=[el("p",`${d.length} cards. ${known} known, ${d.length-known} to learn.`)];
+  if(d.length<MAX)n.push(row(btn("Add cards",add)));
+  n.push(row(btn("Review deck",start,"main")),row(btn(`Known cards (${known})`,()=>list(true)),btn("All cards",()=>list(false))));
+  if(d.length>=MAX&&data.cur===data.decks.length-1)n.push(row(btn("Start a new deck",newDeck)));
+  n.push(row(btn("Download backup",backup),btn("Load backup",load)));
+  show(...n);
+}
+function add(){
+  if(deck().length>=MAX)return home();
+  const f=el("input"),b=el("textarea"),form=el("form"),ok=el("button","Add to deck","main");
+  f.placeholder="Character or word";f.setAttribute("aria-label",f.placeholder);
+  b.placeholder="Explanation: pinyin, meaning, example";b.setAttribute("aria-label",b.placeholder);b.rows=4;
+  form.append(el("p",`What do you want to put in the deck? Card ${deck().length+1} of ${MAX}.`),f,b,row(ok));
+  form.onsubmit=e=>{e.preventDefault();
+    if(!f.value.trim()||!b.value.trim()){(f.value.trim()?b:f).focus();return}
+    deck().push({f:f.value.trim(),b:b.value.trim(),known:false});save();more()};
+  show(form,row(btn("Back to deck",home)));f.focus();
+}
+function more(){
+  const full=deck().length>=MAX;
+  show(el("p",full?"Deck full: 40 cards. Review it now?":`Added. ${deck().length} in this deck. Add another?`),
+    full?row(btn("Review deck",start,"main"),btn("Not now",home)):row(btn("Yes",add,"main"),btn("No, review",start)));
+}
+function start(){
+  queue=deck().filter(c=>!c.known);
+  for(let i=queue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}
+  next();
+}
+function face(c){
+  const g=el("div",null,"grid"),t=el("div",c.f,"big"),len=[...c.f].length;
+  t.style.fontSize=len<2?"11rem":len<3?"8rem":len<5?"4.5rem":"2.4rem";g.append(t);return g;
+}
+function next(){
+  if(!queue.length){
+    const full=deck().length>=MAX&&data.cur===data.decks.length-1;
+    show(el("p",deck().length?"You know every card in this deck.":"This deck is empty."),
+      row(btn("Back to deck",home,"main"),...(full?[btn("Start a new deck",newDeck)]:[])));return}
+  const c=queue[0];
+  show(el("p",`Do you know this? ${queue.length} left.`),face(c),
+    row(btn("No",()=>explain(c)),btn("Yes",()=>{c.known=true;queue.shift();save();next()},"main")),
+    row(btn("Edit or erase",()=>edit(c,next)),btn("Stop reviewing",home)));
+}
+function explain(c){
+  show(face(c),el("div",c.b,"back"),row(btn("Next card",()=>{
+    queue.shift();
+    const at=queue.length?1+Math.floor(Math.random()*queue.length):0;
+    queue.splice(at,0,c);next()},"main"),btn("Edit or erase",()=>edit(c,()=>queue.includes(c)?explain(c):next()))));
+}
+function edit(c,done){
+  const f=el("input"),b=el("textarea");
+  f.value=c.f;f.setAttribute("aria-label","Character or word");
+  b.value=c.b;b.rows=4;b.setAttribute("aria-label","Explanation");
+  let sure=false;
+  const del=btn("Erase card",()=>{
+    if(!sure){sure=true;del.textContent="Tap again to erase";return}
+    deck().splice(deck().indexOf(c),1);queue=queue.filter(x=>x!==c);save();done()});
+  show(el("p","Fix this card, or erase it."),f,b,
+    row(btn("Save changes",()=>{
+      if(!f.value.trim()||!b.value.trim()){(f.value.trim()?b:f).focus();return}
+      c.f=f.value.trim();c.b=b.value.trim();save();done()},"main"),btn("Cancel",done)),row(del));
+}
+function list(knownOnly){
+  const ul=el("ul");
+  deck().filter(c=>!knownOnly||c.known).forEach(c=>{
+    const li=el("li",null,c.known?"known":""),t=el("div");
+    t.append(el("b",c.f),document.createTextNode(c.b));li.append(t);
+    if(c.known)li.append(btn("Relearn",()=>{c.known=false;save();list(knownOnly)}));
+    li.append(btn("Edit",()=>edit(c,()=>list(knownOnly))));ul.append(li)});
+  show(row(btn("Back to deck",home)),ul.children.length?ul:el("p","No cards here yet."));
+}
+function backup(){
+  const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  a.download="chinese-cards-backup.json";a.click();
+}
+function load(){
+  const i=el("input");i.type="file";i.accept=".json";
+  i.onchange=async()=>{try{
+      const d=JSON.parse(await i.files[0].text());
+      if(!d.decks.every(k=>Array.isArray(k)&&k.every(c=>c&&typeof c.f==="string"&&typeof c.b==="string"))||!d.decks[d.cur])throw 0;
+      show(el("p","Replace the cards on this device with the backup?"),
+        row(btn("Replace",()=>{data=d;save();home()},"main"),btn("Cancel",home)));
+    }catch(e){show(el("p","That file isn’t a card backup. Choose the .json file you downloaded."),row(btn("Back to deck",home)))}};
+  i.click();
+}
+deck().length?home():add();
+</script>
+</body>
+</html>
